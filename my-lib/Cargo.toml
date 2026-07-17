@@ -1,0 +1,8 @@
+[package]
+name = "my-lib"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bitcode = { version = "0.6.9", features = ["serde"] }
+serde = { version = "1.0.228", features = ["derive"]}

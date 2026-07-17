@@ -1,0 +1,12 @@
+2 processes. producer and consumer
+
+    producer:
+receives calback functions from the consumer
+
+
+    consumer:
+send the produces an enum of callback functions (as per producers dcumentation).
+the functions get called by the producer whenever.
+
+    IPC:
+unix socket.
