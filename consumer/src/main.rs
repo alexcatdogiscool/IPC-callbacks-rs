@@ -1,9 +1,9 @@
 use std::{thread::sleep, time::Duration};
 use my_lib::{self, Callback};
+use protocol::ConsumerEvents;
 
-fn test_callback(num: i32) {
-    println!("the callback worked with num: {}", num);
-}
+
+
 
 fn main() {
     
@@ -11,10 +11,23 @@ fn main() {
     cons.add_usocket_path("socket.sock".to_string());
     cons.init_usocket();
 
+    cons.on_new_number(|args: protocol::NewNumberArgs| {
+        println!("got new_number: {}", args.value);
+    });
 
-    cons.register("test_event", test_callback);
+    cons.on_key_event(|args| {
+        println!("got key_event: {}", args.code);
+    });
 
-    cons.run();
+    std::thread::spawn(move || {
+        cons.run();
+    });
+
+    loop {
+        
+    }
+    
+    // rest of the program
 
 
 }

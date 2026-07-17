@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use bitcode;
 use std::path::Path;
+pub use paste;
+
+
 
 
 fn write_message(stream: &mut UnixStream, msg: &Message) -> std::io::Result<()> {
@@ -32,9 +35,11 @@ pub enum Message {
     Event { event: String, payload: Vec<u8> }
 }
 
-trait Callable {
+trait Callable: Send {
     fn call_with_bytes(&mut self, bytes: &[u8]);
 }
+
+
 
 pub struct Callback<F, A, R>
 where
@@ -66,8 +71,8 @@ where
 
 impl<F, A, R> Callable for Callback<F, A, R>
 where 
-    F: Fn(A) -> R,
-    A: for<'de> Deserialize<'de>,
+    F: Fn(A) -> R + std::marker::Send,
+    A: for<'de> Deserialize<'de> + std::marker::Send,
 {
     fn call_with_bytes(&mut self, bytes: &[u8]) {
         if let Some(f) = &self.function {
@@ -163,8 +168,8 @@ impl Consumer {
 
     pub fn register<F, A, R>(&mut self, event: &str, function: F)
     where 
-        F: Fn(A) -> R + 'static,
-        A: for<'de> Deserialize<'de> + 'static,
+        F: Fn(A) -> R + 'static + std::marker::Send,
+        A: for<'de> Deserialize<'de> + 'static + std::marker::Send,
         R: 'static,
     {
         let cb = Callback::new().with_function(function);
@@ -184,4 +189,55 @@ impl Consumer {
             }
         }
     }
+}
+
+
+
+
+
+
+#[macro_export]
+macro_rules! define_events {
+    (
+        $( $name:ident ( $( $field:ident : $ty:ty ),* $(,)? ) ),* $(,)?
+    ) => {
+        $crate::paste::paste! {
+            $(
+                #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+                pub struct [<$name:camel Args>] {
+                    $( pub $field: $ty ),*
+                }
+            )*
+
+            pub trait ProducerEvents {
+                $( fn $name(&mut self, $( $field: $ty ),* ); )*
+            }
+
+            impl ProducerEvents for $crate::Producer {
+                $(
+                    fn $name(&mut self, $( $field: $ty ),* ) {
+                        let args = [<$name:camel Args>] { $( $field ),* };
+                        self.emit(stringify!($name), &args);
+                    }
+                )*
+            }
+
+            pub trait ConsumerEvents {
+                $(
+                    fn [<on_ $name>]<F>(&mut self, f: F)
+                    where F: Fn([<$name:camel Args>]) + 'static + std::marker::Send;
+                )*
+            }
+
+            impl ConsumerEvents for $crate::Consumer {
+                $(
+                    fn [<on_ $name>]<F>(&mut self, f: F)
+                    where F: Fn([<$name:camel Args>]) + 'static + std::marker::Send,
+                    {
+                        self.register(stringify!($name), f);
+                    }
+                )*
+            }
+        }
+    };
 }
